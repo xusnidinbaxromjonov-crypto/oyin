@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Porsche Neon Racing</title>
+    <style>
+        body {
+            margin: 0;
+            background: #0a0a0a;
+            color: #fff;
+            font-family: 'Segoe UI', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        #game-container {
+            position: relative;
+            box-shadow: 0 0 60px #f1c40f33;
+            border: 4px solid #f1c40f;
+            border-radius: 15px;
+        }
+
+        canvas {
+            display: block;
+            background: #1a1a1a;
+        }
+
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            pointer-events: none;
+        }
+
+        .stat {
+            font-size: 20px;
+            font-weight: bold;
+            color: #f1c40f;
+            text-shadow: 0 0 10px #f1c40f;
+            margin-bottom: 5px;
+        }
+
+        #menu, #game-over {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            z-index: 10;
+            border-radius: 11px;
+        }
+
+        h1 { font-size: 45px; color: #f1c40f; text-shadow: 0 0 20px #f1c40f; margin-bottom: 10px; }
+        
+        button {
+            padding: 15px 45px;
+            font-size: 22px;
+            background: transparent;
+            color: #f1c40f;
+            border: 2px solid #f1c40f;
+            cursor: pointer;
+            border-radius: 5px;
+            transition: 0.3s;
+            font-weight: bold;
+        }
+
+        button:hover {
+            background: #f1c40f;
+            color: #000;
+            box-shadow: 0 0 40px #f1c40f;
+        }
+
+        .controls-hint { margin-top: 20px; color: #666; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="ui">
+            <div class="stat">Ball: <span id="score">0</span></div>
+            <div class="stat">Eng baland: <span id="highScore">0</span></div>
+        </div>
+
+        <!-- Start Menu -->
+        <div id="menu">
+            <h1>PORSCHE 911</h1>
+            <p style="color: #ccc;">GT3 RS Edition</p>
+            <button onclick="startGame()">HAYDASHNI BOSHLASH</button>
+            <div class="controls-hint">Boshqarish: ← Chap | O'ng →</div>
+        </div>
+
+        <!-- Game Over Menu -->
+        <div id="game-over" style="display: none;">
+            <h1 style="color: #e74c3c; text-shadow: 0 0 20px #e74c3c;">TAMOM!</h1>
+            <div class="stat" id="final-score" style="margin-bottom: 20px; color: #fff;">Ball: 0</div>
+            <button onclick="startGame()">QAYTADAN</button>
+        </div>
+
+        <canvas id="gameCanvas" width="380" height="600"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const highScoreEl = document.getElementById('highScore');
+        const finalScoreEl = document.getElementById('final-score');
+
+        let score = 0;
+        let highScore = localStorage.getItem('porscheHigh') || 0;
+        highScoreEl.innerText = highScore;
+        let gameRunning = false;
+        let speed = 6;
+        let frames = 0;
+
+        const keys = { ArrowLeft: false, ArrowRight: false };
+        window.onkeydown = (e) => keys[e.key] = true;
+        window.onkeyup = (e) => keys[e.key] = false;
+
+        const player = {
+            x: 165,
+            y: 480,
+            w: 50,
+            h: 95,
+            color: '#f1c40f' // Porsche sariq rangi
+        };
+
+        let obstacles = [];
+
+        function startGame() {
+            score = 0;
+            speed = 6;
+            obstacles = [];
+            player.x = 165;
+            gameRunning = true;
+            document.getElementById('menu').style.display = 'none';
+            document.getElementById('game-over').style.display = 'none';
+            animate();
+        }
+
+        // --- PORSCHE CHIZISH FUNKSIYASI ---
+        function drawPorsche(x, y, color, isPlayer = true) {
+            ctx.save();
+            ctx.shadowBlur = isPlayer ? 15 : 0;
+            ctx.shadowColor = color;
+
+            // 1. Asosiy kuzov (Body)
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.roundRect(x + 5, y, 40, 95, [20, 20, 10, 10]); // Oldi yumaloqroq
+            ctx.fill();
+
+            // 2. Orqa kengaytma (Porschega xos keng orqa)
+            ctx.fillRect(x + 2, y + 60, 46, 25);
+
+            // 3. Oyna (Windshield)
+            ctx.fillStyle = "rgba(0, 0, 0, 0.8)";
+            ctx.beginPath();
+            ctx.roundRect(x + 8, y + 25, 34, 20, [10, 10, 5, 5]);
+            ctx.fill();
+
+            // Orqa oyna
+            ctx.fillRect(x + 10, y + 60, 30, 10);
+
+            // 4. Chiroqlar (Headlights)
+            ctx.fillStyle = isPlayer ? "#fff" : "#eee";
+            ctx.beginPath();
+            ctx.arc(x + 12, y + 10, 5, 0, Math.PI * 2); // Chap chiroq
+            ctx.arc(x + 38, y + 10, 5, 0, Math.PI * 2); // O'ng chiroq
+            ctx.fill();
+
+            // 5. Spoiler (Orqa qanot)
+            ctx.fillStyle = "#111";
+            ctx.fillRect(x, y + 85, 50, 6);
+
+            // 6. Stop chiroqlar (faqat pleyerda)
+            if(isPlayer) {
+                ctx.fillStyle = "red";
+                ctx.fillRect(x + 5, y + 92, 10, 3);
+                ctx.fillRect(x + 35, y + 92, 10, 3);
+            }
+
+            ctx.restore();
+        }
+
+        function spawnObstacle() {
+            const lane = Math.floor(Math.random() * 4);
+            const colors = ['#e74c3c', '#3498db', '#9b59b6', '#2ecc71'];
+            obstacles.push({
+                x: lane * 95 + 22,
+                y: -100,
+                w: 50,
+                h: 95,
+                color: colors[lane]
+            });
+        }
+
+        function drawRoad() {
+            // Yo'l asfaltti
+            ctx.fillStyle = "#222";
+            ctx.fillRect(0,0, canvas.width, canvas.height);
+
+            // Yo'l cheti (oq chiziqlar)
+            ctx.strokeStyle = "#f1c40f";
+            ctx.lineWidth = 4;
+            ctx.strokeRect(5, -10, canvas.width - 10, canvas.height + 20);
+
+            // Bo'lingan yo'l chiziqlari
+            ctx.setLineDash([40, 40]);
+            ctx.strokeStyle = "rgba(255,255,255,0.2)";
+            ctx.lineDashOffset = -frames * speed;
+            for(let i = 1; i < 4; i++) {
+                ctx.beginPath();
+                ctx.moveTo(i * 95, 0);
+                ctx.lineTo(i * 95, 600);
+                ctx.stroke();
+            }
+            ctx.setLineDash([]);
+        }
+
+        function animate() {
+            if (!gameRunning) return;
+            frames++;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            drawRoad();
+
+            // Harakat
+            if (keys.ArrowLeft && player.x > 15) player.x -= 7;
+            if (keys.ArrowRight && player.x < 315) player.x += 7;
+
+            // Porsche chizish
+            drawPorsche(player.x, player.y, player.color, true);
+
+            // To'siqlar
+            if (frames % Math.floor(110 / (speed/5)) === 0) spawnObstacle();
+
+            obstacles.forEach((obs, index) => {
+                obs.y += speed;
+                drawPorsche(obs.x, obs.y, obs.color, false);
+
+                // Collision (To'qnashuv)
+                if (player.x < obs.x + obs.w - 5 &&
+                    player.x + player.w - 5 > obs.x &&
+                    player.y < obs.y + obs.h - 5 &&
+                    player.y + player.h - 5 > obs.y) {
+                    gameOver();
+                }
+
+                if (obs.y > 600) {
+                    obstacles.splice(index, 1);
+                    score += 10;
+                    scoreEl.innerText = score;
+                    if(score % 100 === 0) speed += 0.4;
+                }
+            });
+
+            requestAnimationFrame(animate);
+        }
+
+        function gameOver() {
+            gameRunning = false;
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('porscheHigh', highScore);
+                highScoreEl.innerText = highScore;
+            }
+            finalScoreEl.innerText = "Ball: " + score;
+            document.getElementById('game-over').style.display = 'flex';
+        }
+    </script>
+</body>
+</html>
